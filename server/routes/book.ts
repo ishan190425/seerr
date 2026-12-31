@@ -35,6 +35,19 @@ bookRoutes.get('/library', async (req, res, next) => {
     const books = await readarr.api.getBooks();
     const monitored = books.filter((b) => b.monitored);
 
+    const authorIds = [...new Set(monitored.map((b) => b.authorId))];
+    const filesByBook = new Map<number, boolean>();
+    for (const authorId of authorIds) {
+      try {
+        const files = await readarr.api.getBookFilesByAuthor(authorId);
+        for (const f of files) {
+          filesByBook.set(f.bookId, true);
+        }
+      } catch {
+        // author file query failed — skip
+      }
+    }
+
     return res.status(200).json(
       monitored.map((book) => {
         const coverImage = book.images?.find((i) => i.coverType === 'cover');
@@ -47,7 +60,7 @@ bookRoutes.get('/library', async (req, res, next) => {
           title: book.title,
           authorName: book.author?.authorName,
           coverUrl,
-          hasFile: book.bookFileCount > 0,
+          hasFile: filesByBook.has(book.id),
           addedDate: (book as unknown as { added?: string }).added ?? null,
         };
       })

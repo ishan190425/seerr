@@ -98,10 +98,28 @@ class ReadarrAPI extends ServarrBase<{ bookId: number }> {
     }
   };
 
-  public getBookFiles = async (bookId: number): Promise<ReadarrBookFile[]> => {
+  public getBookFiles = async (
+    bookId: number
+  ): Promise<ReadarrBookFile[]> => {
     try {
       const response = await this.axios.get<ReadarrBookFile[]>('/bookfile', {
         params: { bookId },
+      });
+      return response.data;
+    } catch (e) {
+      throw new Error(
+        `[Readarr] Failed to retrieve book files: ${e.message}`,
+        { cause: e }
+      );
+    }
+  };
+
+  public getBookFilesByAuthor = async (
+    authorId: number
+  ): Promise<ReadarrBookFile[]> => {
+    try {
+      const response = await this.axios.get<ReadarrBookFile[]>('/bookfile', {
+        params: { authorId },
       });
       return response.data;
     } catch (e) {
