@@ -35,9 +35,7 @@ bookRoutes.get('/library', async (req, res, next) => {
 
     return res.status(200).json(
       monitored.map((book) => {
-        const coverImage = (book as Record<string, unknown[]>).images?.find(
-          (i: Record<string, unknown>) => i.coverType === 'cover'
-        ) as Record<string, string> | undefined;
+        const coverImage = book.images?.find((i) => i.coverType === 'cover');
         const coverUrl =
           coverImage?.remoteUrl ?? book.remoteCover ?? coverImage?.url;
 
@@ -46,7 +44,7 @@ bookRoutes.get('/library', async (req, res, next) => {
           title: book.title,
           authorName: book.author?.authorName,
           coverUrl,
-          addedDate: (book as Record<string, unknown>).added ?? null,
+          addedDate: (book as unknown as { added?: string }).added ?? null,
         };
       })
     );
@@ -78,9 +76,9 @@ bookRoutes.get('/recent', async (req, res, next) => {
     return res.status(200).json(
       importEvents.map((record) => {
         const book = record.book;
-        const recentCoverImage = (book as Record<string, unknown[]> | undefined)?.images?.find(
-          (i: Record<string, unknown>) => i.coverType === 'cover'
-        ) as Record<string, string> | undefined;
+        const recentCoverImage = book?.images?.find(
+          (i) => i.coverType === 'cover'
+        );
         const coverUrl =
           recentCoverImage?.remoteUrl ?? book?.remoteCover ?? recentCoverImage?.url;
 

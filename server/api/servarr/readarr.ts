@@ -32,6 +32,7 @@ export interface ReadarrBook {
   authorId: number;
   remoteCover?: string;
   editions: ReadarrEdition[];
+  images: { url: string; coverType: string; remoteUrl?: string }[];
   grabbed: boolean;
   bookFileCount: number;
   tags: number[];
