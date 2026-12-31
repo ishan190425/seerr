@@ -31,14 +31,15 @@ bookRoutes.get('/library', async (req, res, next) => {
 
   try {
     const books = await readarr.api.getBooks();
-    const withFiles = books.filter((b) => b.bookFileCount > 0);
+    const monitored = books.filter((b) => b.monitored);
 
     return res.status(200).json(
-      withFiles.map((book) => {
-        const edition = book.editions?.find((e) => e.monitored) ?? book.editions?.[0];
+      monitored.map((book) => {
+        const coverImage = (book as Record<string, unknown[]>).images?.find(
+          (i: Record<string, unknown>) => i.coverType === 'cover'
+        ) as Record<string, string> | undefined;
         const coverUrl =
-          book.remoteCover ??
-          edition?.images?.find((i) => i.coverType === 'cover')?.url;
+          coverImage?.remoteUrl ?? book.remoteCover ?? coverImage?.url;
 
         return {
           foreignBookId: book.foreignBookId,
@@ -77,10 +78,11 @@ bookRoutes.get('/recent', async (req, res, next) => {
     return res.status(200).json(
       importEvents.map((record) => {
         const book = record.book;
-        const edition = book?.editions?.find((e) => e.monitored) ?? book?.editions?.[0];
+        const recentCoverImage = (book as Record<string, unknown[]> | undefined)?.images?.find(
+          (i: Record<string, unknown>) => i.coverType === 'cover'
+        ) as Record<string, string> | undefined;
         const coverUrl =
-          book?.remoteCover ??
-          edition?.images?.find((i) => i.coverType === 'cover')?.url;
+          recentCoverImage?.remoteUrl ?? book?.remoteCover ?? recentCoverImage?.url;
 
         return {
           foreignBookId: book?.foreignBookId,
