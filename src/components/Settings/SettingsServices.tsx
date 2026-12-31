@@ -1,4 +1,5 @@
 import RadarrLogo from '@app/assets/services/radarr.svg';
+import ReadarrLogo from '@app/assets/services/readarr.svg';
 import SonarrLogo from '@app/assets/services/sonarr.svg';
 import Alert from '@app/components/Common/Alert';
 import Badge from '@app/components/Common/Badge';
@@ -9,6 +10,7 @@ import PageTitle from '@app/components/Common/PageTitle';
 import OverrideRuleModal from '@app/components/Settings/OverrideRule/OverrideRuleModal';
 import OverrideRuleTiles from '@app/components/Settings/OverrideRule/OverrideRuleTiles';
 import RadarrModal from '@app/components/Settings/RadarrModal';
+import ReadarrModal from '@app/components/Settings/ReadarrModal';
 import SonarrModal from '@app/components/Settings/SonarrModal';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
@@ -16,7 +18,11 @@ import { Transition } from '@headlessui/react';
 import { PencilIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/solid';
 import type OverrideRule from '@server/entity/OverrideRule';
 import type { OverrideRuleResultsResponse } from '@server/interfaces/api/overrideRuleInterfaces';
-import type { RadarrSettings, SonarrSettings } from '@server/lib/settings';
+import type {
+  RadarrSettings,
+  ReadarrSettings,
+  SonarrSettings,
+} from '@server/lib/settings';
 import axios from 'axios';
 import { Fragment, useState } from 'react';
 import { useIntl } from 'react-intl';
@@ -37,6 +43,11 @@ const messages = defineMessages('components.Settings', {
   activeProfile: 'Active Profile',
   addradarr: 'Add Radarr Server',
   addsonarr: 'Add Sonarr Server',
+  readarrsettings: 'Readarr Settings',
+  readarrSettingsDescription:
+    'Configure your Readarr server below to enable book requests.',
+  addreadarr: 'Add Readarr Server',
+  mediaTypeBook: 'book',
   noDefaultServer:
     'At least one {serverType} server must be marked as default in order for {mediaType} requests to be processed.',
   noDefaultNon4kServer:
@@ -62,6 +73,7 @@ interface ServerInstanceProps {
   externalUrl?: string;
   profileName: string;
   isSonarr?: boolean;
+  isReadarr?: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }
@@ -84,6 +96,13 @@ export interface DVRTestResponse {
 
 export type RadarrTestResponse = DVRTestResponse;
 
+export type ReadarrTestResponse = DVRTestResponse & {
+  metadataProfiles: {
+    id: number;
+    name: string;
+  }[];
+};
+
 export type SonarrTestResponse = DVRTestResponse & {
   languageProfiles:
     | {
@@ -102,6 +121,7 @@ const ServerInstance = ({
   isDefault = false,
   isSSL = false,
   isSonarr = false,
+  isReadarr = false,
   externalUrl,
   onEdit,
   onDelete,
@@ -170,7 +190,9 @@ const ServerInstance = ({
           rel="noopener noreferrer"
           className="opacity-50 hover:opacity-100"
         >
-          {isSonarr ? (
+          {isReadarr ? (
+            <ReadarrLogo className="h-10 w-10 flex-shrink-0" />
+          ) : isSonarr ? (
             <SonarrLogo className="h-10 w-10 flex-shrink-0" />
           ) : (
             <RadarrLogo className="h-10 w-10 flex-shrink-0" />
@@ -215,6 +237,11 @@ const SettingsServices = () => {
     error: sonarrError,
     mutate: revalidateSonarr,
   } = useSWR<SonarrSettings[]>('/api/v1/settings/sonarr');
+  const {
+    data: readarrData,
+    error: readarrError,
+    mutate: revalidateReadarr,
+  } = useSWR<ReadarrSettings[]>('/api/v1/settings/readarr');
   const { data: rules, mutate: revalidate } =
     useSWR<OverrideRuleResultsResponse>('/api/v1/overrideRule');
   const [editRadarrModal, setEditRadarrModal] = useState<{
@@ -231,9 +258,16 @@ const SettingsServices = () => {
     open: false,
     sonarr: null,
   });
+  const [editReadarrModal, setEditReadarrModal] = useState<{
+    open: boolean;
+    readarr: ReadarrSettings | null;
+  }>({
+    open: false,
+    readarr: null,
+  });
   const [deleteServerModal, setDeleteServerModal] = useState<{
     open: boolean;
-    type: 'radarr' | 'sonarr';
+    type: 'radarr' | 'sonarr' | 'readarr';
     serverId: number | null;
   }>({
     open: false,
@@ -255,6 +289,7 @@ const SettingsServices = () => {
     setDeleteServerModal({ open: false, serverId: null, type: 'radarr' });
     revalidateRadarr();
     revalidateSonarr();
+    revalidateReadarr();
     mutate('/api/v1/settings/public');
   };
 
@@ -287,6 +322,20 @@ const SettingsServices = () => {
             revalidateRadarr();
             mutate('/api/v1/settings/public');
             setEditRadarrModal({ open: false, radarr: null });
+          }}
+        />
+      )}
+      {editReadarrModal.open && (
+        <ReadarrModal
+          readarr={editReadarrModal.readarr}
+          onClose={() => {
+            if (!overrideRuleModal.open)
+              setEditReadarrModal({ open: false, readarr: null });
+          }}
+          onSave={() => {
+            revalidateReadarr();
+            mutate('/api/v1/settings/public');
+            setEditReadarrModal({ open: false, readarr: null });
           }}
         />
       )}
@@ -327,7 +376,11 @@ const SettingsServices = () => {
           }
           title={intl.formatMessage(messages.deleteServer, {
             serverType:
-              deleteServerModal.type === 'radarr' ? 'Radarr' : 'Sonarr',
+              deleteServerModal.type === 'radarr'
+                ? 'Radarr'
+                : deleteServerModal.type === 'readarr'
+                  ? 'Readarr'
+                  : 'Sonarr',
           })}
         >
           {intl.formatMessage(messages.deleteserverconfirm)}
@@ -492,6 +545,66 @@ const SettingsServices = () => {
                   >
                     <PlusIcon />
                     <span>{intl.formatMessage(messages.addsonarr)}</span>
+                  </Button>
+                </div>
+              </li>
+            </ul>
+          </>
+        )}
+      </div>
+      <div className="mb-6 mt-10">
+        <h3 className="heading">
+          {intl.formatMessage(messages.readarrsettings)}
+        </h3>
+        <p className="description">
+          {intl.formatMessage(messages.readarrSettingsDescription)}
+        </p>
+      </div>
+      <div className="section">
+        {!readarrData && !readarrError && <LoadingSpinner />}
+        {readarrData && !readarrError && (
+          <>
+            {readarrData.length > 0 &&
+              !readarrData.some((r) => r.isDefault) && (
+                <Alert
+                  title={intl.formatMessage(messages.noDefaultServer, {
+                    serverType: 'Readarr',
+                    mediaType: intl.formatMessage(messages.mediaTypeBook),
+                  })}
+                />
+              )}
+            <ul className="grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-3">
+              {readarrData.map((readarr) => (
+                <ServerInstance
+                  key={`readarr-config-${readarr.id}`}
+                  name={readarr.name}
+                  hostname={readarr.hostname}
+                  port={readarr.port}
+                  profileName={readarr.activeProfileName}
+                  isSSL={readarr.useSsl}
+                  isDefault={readarr.isDefault}
+                  isReadarr
+                  externalUrl={readarr.externalUrl}
+                  onEdit={() => setEditReadarrModal({ open: true, readarr })}
+                  onDelete={() =>
+                    setDeleteServerModal({
+                      open: true,
+                      serverId: readarr.id,
+                      type: 'readarr',
+                    })
+                  }
+                />
+              ))}
+              <li className="col-span-1 h-32 rounded-lg border-2 border-dashed border-gray-400 shadow sm:h-44">
+                <div className="flex h-full w-full items-center justify-center">
+                  <Button
+                    buttonType="ghost"
+                    onClick={() =>
+                      setEditReadarrModal({ open: true, readarr: null })
+                    }
+                  >
+                    <PlusIcon />
+                    <span>{intl.formatMessage(messages.addreadarr)}</span>
                   </Button>
                 </div>
               </li>
