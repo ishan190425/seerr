@@ -21,6 +21,9 @@ const messages = defineMessages('components.Discover.DiscoverBooks', {
   requesterror: 'Something went wrong while requesting the book.',
   searcherror: 'Unable to search books right now.',
   noresults: 'No results.',
+  yourlibrary: 'Your Library',
+  recentlyadded: 'Recently Added',
+  nolibrarybooks: 'No books in your library yet.',
 });
 
 interface BookResult {
@@ -30,6 +33,57 @@ interface BookResult {
   coverUrl?: string;
   inLibrary: boolean;
 }
+
+interface LibraryBook {
+  foreignBookId: string;
+  title: string;
+  authorName: string;
+  coverUrl?: string;
+  addedDate?: string;
+}
+
+interface RecentBook {
+  foreignBookId: string;
+  title: string;
+  authorName: string;
+  coverUrl?: string;
+  date: string;
+  eventType: string;
+}
+
+const BookCard = ({
+  foreignBookId,
+  title,
+  authorName,
+  coverUrl,
+  action,
+}: {
+  foreignBookId: string;
+  title: string;
+  authorName: string;
+  coverUrl?: string;
+  action?: React.ReactNode;
+}) => (
+  <li key={foreignBookId} className="flex flex-col">
+    <div className="relative flex aspect-[2/3] items-center justify-center overflow-hidden rounded-xl bg-gray-800 ring-1 ring-gray-700">
+      <BookOpenIcon className="h-12 w-12 text-gray-600" />
+      {coverUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={coverUrl}
+          alt=""
+          loading="lazy"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+    </div>
+    <div className="mt-2 flex-1">
+      <div className="line-clamp-2 font-bold text-white">{title}</div>
+      <div className="truncate text-sm text-gray-400">{authorName}</div>
+    </div>
+    {action}
+  </li>
+);
 
 const DiscoverBooks = () => {
   const intl = useIntl();
@@ -41,6 +95,16 @@ const DiscoverBooks = () => {
   const [requested, setRequested] = useState<string[]>([]);
   const { data, error } = useSWR<BookResult[]>(
     query ? `/api/v1/book/search?query=${encodeURIComponent(query)}` : null,
+    { revalidateOnFocus: false }
+  );
+
+  const { data: libraryBooks } = useSWR<LibraryBook[]>(
+    !query ? '/api/v1/book/library' : null,
+    { revalidateOnFocus: false }
+  );
+
+  const { data: recentBooks } = useSWR<RecentBook[]>(
+    !query ? '/api/v1/book/recent' : null,
     { revalidateOnFocus: false }
   );
 
@@ -70,6 +134,8 @@ const DiscoverBooks = () => {
     }
   };
 
+  const isSearching = !!query;
+
   return (
     <>
       <PageTitle title={intl.formatMessage(messages.books)} />
@@ -95,60 +161,100 @@ const DiscoverBooks = () => {
           {intl.formatMessage(messages.search)}
         </Button>
       </form>
-      {query && !data && !error && <LoadingSpinner />}
-      {error && (
-        <p className="text-gray-400">
-          {intl.formatMessage(messages.searcherror)}
-        </p>
-      )}
-      {data?.length === 0 && (
-        <p className="text-gray-400">
-          {intl.formatMessage(messages.noresults)}
-        </p>
-      )}
-      <ul className="cards-vertical">
-        {data?.map((book) => {
-          const isRequested =
-            book.inLibrary || requested.includes(book.foreignBookId);
 
-          return (
-            <li key={book.foreignBookId} className="flex flex-col">
-              <div className="relative flex aspect-[2/3] items-center justify-center overflow-hidden rounded-xl bg-gray-800 ring-1 ring-gray-700">
-                <BookOpenIcon className="h-12 w-12 text-gray-600" />
-                {book.coverUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={book.coverUrl}
-                    alt=""
-                    loading="lazy"
-                    className="absolute inset-0 h-full w-full object-cover"
+      {isSearching ? (
+        <>
+          {!data && !error && <LoadingSpinner />}
+          {error && (
+            <p className="text-gray-400">
+              {intl.formatMessage(messages.searcherror)}
+            </p>
+          )}
+          {data?.length === 0 && (
+            <p className="text-gray-400">
+              {intl.formatMessage(messages.noresults)}
+            </p>
+          )}
+          <ul className="cards-vertical">
+            {data?.map((book) => {
+              const isRequested =
+                book.inLibrary || requested.includes(book.foreignBookId);
+
+              return (
+                <BookCard
+                  key={book.foreignBookId}
+                  {...book}
+                  action={
+                    hasPermission(Permission.REQUEST) ? (
+                      <Button
+                        buttonType="primary"
+                        className="mt-2 w-full"
+                        disabled={
+                          isRequested ||
+                          pending.includes(book.foreignBookId)
+                        }
+                        onClick={() => requestBook(book)}
+                      >
+                        {intl.formatMessage(
+                          isRequested ? messages.requested : messages.request
+                        )}
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              );
+            })}
+          </ul>
+        </>
+      ) : (
+        <>
+          {recentBooks && recentBooks.length > 0 && (
+            <div className="mb-8">
+              <h2 className="mb-4 text-xl font-bold text-gray-100">
+                {intl.formatMessage(messages.recentlyadded)}
+              </h2>
+              <ul className="cards-vertical">
+                {recentBooks.map((book, i) => (
+                  <BookCard
+                    key={`${book.foreignBookId}-${i}`}
+                    foreignBookId={book.foreignBookId}
+                    title={book.title}
+                    authorName={book.authorName}
+                    coverUrl={book.coverUrl}
                   />
-                )}
-              </div>
-              <div className="mt-2 flex-1">
-                <div className="line-clamp-2 font-bold text-white">
-                  {book.title}
-                </div>
-                <div className="truncate text-sm text-gray-400">
-                  {book.authorName}
-                </div>
-              </div>
-              {hasPermission(Permission.REQUEST) && (
-                <Button
-                  buttonType="primary"
-                  className="mt-2 w-full"
-                  disabled={isRequested || pending.includes(book.foreignBookId)}
-                  onClick={() => requestBook(book)}
-                >
-                  {intl.formatMessage(
-                    isRequested ? messages.requested : messages.request
-                  )}
-                </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {libraryBooks === undefined && <LoadingSpinner />}
+
+          {libraryBooks && libraryBooks.length > 0 && (
+            <div className="mb-8">
+              <h2 className="mb-4 text-xl font-bold text-gray-100">
+                {intl.formatMessage(messages.yourlibrary)}
+              </h2>
+              <ul className="cards-vertical">
+                {libraryBooks.map((book) => (
+                  <BookCard
+                    key={book.foreignBookId}
+                    foreignBookId={book.foreignBookId}
+                    title={book.title}
+                    authorName={book.authorName}
+                    coverUrl={book.coverUrl}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {libraryBooks && libraryBooks.length === 0 && !recentBooks?.length && (
+            <p className="text-gray-400">
+              {intl.formatMessage(messages.nolibrarybooks)}
+            </p>
+          )}
+        </>
+      )}
     </>
   );
 };

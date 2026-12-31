@@ -49,6 +49,18 @@ export interface ReadarrEdition {
   images: { url: string; coverType: string }[];
 }
 
+export interface ReadarrHistoryRecord {
+  id: number;
+  bookId: number;
+  authorId: number;
+  sourceTitle: string;
+  quality: { quality: { id: number; name: string } };
+  date: string;
+  eventType: string;
+  data: Record<string, string>;
+  book?: ReadarrBook;
+}
+
 export interface MetadataProfile {
   id: number;
   name: string;
@@ -268,6 +280,14 @@ class ReadarrAPI extends ServarrBase<{ bookId: number }> {
       );
     }
   }
+
+  public getHistory = async (
+    pageSize = 20
+  ): Promise<ReadarrHistoryRecord[]> => {
+    return this.getHistoryRecords<ReadarrHistoryRecord>(pageSize, {
+      includeBook: 'true',
+    });
+  };
 
   public getMetadataProfiles = async (): Promise<MetadataProfile[]> => {
     try {

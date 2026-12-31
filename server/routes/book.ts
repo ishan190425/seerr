@@ -22,6 +22,85 @@ const getReadarr = () => {
     : undefined;
 };
 
+bookRoutes.get('/library', async (req, res, next) => {
+  const readarr = getReadarr();
+
+  if (!readarr) {
+    return next({ status: 404, message: 'No book server is configured.' });
+  }
+
+  try {
+    const books = await readarr.api.getBooks();
+    const withFiles = books.filter((b) => b.bookFileCount > 0);
+
+    return res.status(200).json(
+      withFiles.map((book) => {
+        const edition = book.editions?.find((e) => e.monitored) ?? book.editions?.[0];
+        const coverUrl =
+          book.remoteCover ??
+          edition?.images?.find((i) => i.coverType === 'cover')?.url;
+
+        return {
+          foreignBookId: book.foreignBookId,
+          title: book.title,
+          authorName: book.author?.authorName,
+          coverUrl,
+          addedDate: (book as Record<string, unknown>).added ?? null,
+        };
+      })
+    );
+  } catch (e) {
+    logger.error('Failed to get book library', {
+      label: 'API',
+      errorMessage: e.message,
+    });
+    return next({ status: 500, message: 'Unable to retrieve book library.' });
+  }
+});
+
+bookRoutes.get('/recent', async (req, res, next) => {
+  const readarr = getReadarr();
+
+  if (!readarr) {
+    return next({ status: 404, message: 'No book server is configured.' });
+  }
+
+  try {
+    const history = await readarr.api.getHistory();
+
+    const importEvents = history.filter(
+      (record) =>
+        record.eventType === 'bookFileImported' ||
+        record.eventType === 'downloadImported'
+    );
+
+    return res.status(200).json(
+      importEvents.map((record) => {
+        const book = record.book;
+        const edition = book?.editions?.find((e) => e.monitored) ?? book?.editions?.[0];
+        const coverUrl =
+          book?.remoteCover ??
+          edition?.images?.find((i) => i.coverType === 'cover')?.url;
+
+        return {
+          foreignBookId: book?.foreignBookId,
+          title: book?.title ?? record.sourceTitle,
+          authorName: book?.author?.authorName,
+          coverUrl,
+          date: record.date,
+          eventType: record.eventType,
+        };
+      })
+    );
+  } catch (e) {
+    logger.error('Failed to get recent books', {
+      label: 'API',
+      errorMessage: e.message,
+    });
+    return next({ status: 500, message: 'Unable to retrieve recent books.' });
+  }
+});
+
 bookRoutes.get('/search', async (req, res, next) => {
   const query = req.query.query;
   const readarr = getReadarr();

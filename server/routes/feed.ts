@@ -1,4 +1,5 @@
 import type { PlexMetadata } from '@server/api/plexapi';
+import ReadarrAPI from '@server/api/servarr/readarr';
 import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
 import { MediaType } from '@server/constants/media';
@@ -333,6 +334,45 @@ const enrichEvent = async (
   };
 };
 
+const collectBookEvents = async (): Promise<FeedEvent[]> => {
+  const settings = getSettings();
+  const server =
+    settings.readarr.find((r) => r.isDefault) ?? settings.readarr[0];
+  if (!server) {
+    return [];
+  }
+
+  const api = new ReadarrAPI({
+    apiKey: server.apiKey,
+    url: ReadarrAPI.buildUrl(server, '/api/v1'),
+  });
+
+  const history = await api.getHistory();
+  return history
+    .filter(
+      (record) =>
+        record.eventType === 'bookFileImported' ||
+        record.eventType === 'downloadImported'
+    )
+    .map((record) => {
+      const book = record.book;
+      const edition =
+        book?.editions?.find((e) => e.monitored) ?? book?.editions?.[0];
+      const coverUrl =
+        book?.remoteCover ??
+        edition?.images?.find((i) => i.coverType === 'cover')?.url;
+
+      return {
+        kind: 'added' as const,
+        mediaType: 'book',
+        title: book?.title ?? record.sourceTitle,
+        subtitle: book?.author?.authorName,
+        at: Date.parse(record.date),
+        thumb: coverUrl,
+      };
+    });
+};
+
 const buildFeed = async (): Promise<void> => {
   const plex = await getAdminPlex();
   if (!plex) {
@@ -345,24 +385,34 @@ const buildFeed = async (): Promise<void> => {
   const libraries = settings.plex.libraries.filter((l) => l.enabled);
   const since = Date.now() - 1000 * 60 * 60 * 24 * ARRIVALS_DAYS;
 
-  const [upgrades, history, accounts, ...libraryItems] = await Promise.all([
-    collectUpgrades().catch((e) => {
-      logger.warn('Failed to collect upgrades for feed', {
-        label: 'Feed',
-        errorMessage: e.message,
-      });
-      return [] as FeedEvent[];
-    }),
-    plex.plexClient.getWatchHistory(HISTORY_DEPTH),
-    plex.plexClient.getServerAccounts().catch(() => new Map<number, string>()),
-    ...libraries.map((library) =>
+  const [upgrades, bookEvents, history, accounts, ...libraryItems] =
+    await Promise.all([
+      collectUpgrades().catch((e) => {
+        logger.warn('Failed to collect upgrades for feed', {
+          label: 'Feed',
+          errorMessage: e.message,
+        });
+        return [] as FeedEvent[];
+      }),
+      collectBookEvents().catch((e) => {
+        logger.warn('Failed to collect book events for feed', {
+          label: 'Feed',
+          errorMessage: e.message,
+        });
+        return [] as FeedEvent[];
+      }),
+      plex.plexClient.getWatchHistory(HISTORY_DEPTH),
       plex.plexClient
-        .getRecentlyAdded(library.id, { addedAt: since }, library.type)
-        .catch(() => [])
-    ),
-  ]);
+        .getServerAccounts()
+        .catch(() => new Map<number, string>()),
+      ...libraries.map((library) =>
+        plex.plexClient
+          .getRecentlyAdded(library.id, { addedAt: since }, library.type)
+          .catch(() => [])
+      ),
+    ]);
 
-  const events: FeedEvent[] = [...upgrades];
+  const events: FeedEvent[] = [...upgrades, ...bookEvents];
 
   for (const item of history) {
     const isEpisode = item.type === 'episode';

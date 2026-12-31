@@ -30,10 +30,12 @@ const messages = defineMessages('components.Feed', {
   movieDownloaded: 'Movie Downloaded',
   episodeWatched: 'Episode Watched',
   movieWatched: 'Movie Watched',
+  bookDownloaded: 'Book Downloaded',
   itemDownloaded: 'Downloaded',
   itemWatched: 'Watched',
   tvseries: 'TV Series',
   movie: 'Movie',
+  book: 'Book',
   watchedby: 'Watched by {user}',
 });
 
@@ -90,6 +92,7 @@ const episodeRanges = (episodes: number[]): string => {
 const headlineFor = (event: FeedEvent) => {
   const isEpisode = event.mediaType === 'episode';
   const isMovie = event.mediaType === 'movie';
+  const isBook = event.mediaType === 'book';
   const isBatch = Boolean(event.episodes && event.episodes.length > 1);
   if (isBatch) {
     return event.kind === 'upgraded'
@@ -104,6 +107,7 @@ const headlineFor = (event: FeedEvent) => {
         : messages.itemUpgraded;
   }
   if (event.kind === 'added') {
+    if (isBook) return messages.bookDownloaded;
     return isEpisode
       ? messages.episodeDownloaded
       : isMovie
@@ -251,6 +255,7 @@ const Feed = () => {
       <div className="flex flex-col-reverse gap-3 pb-8">
         {events.map((event, index) => {
           const isEpisode = event.mediaType === 'episode';
+          const isBook = event.mediaType === 'book';
           const imdbUrl = event.imdbId
             ? `https://www.imdb.com/title/${event.imdbId}/`
             : undefined;
@@ -315,7 +320,11 @@ const Feed = () => {
                 }}
               >
                 <div className="px-3 pt-2">
-                  {imdbUrl ? (
+                  {isBook ? (
+                    <div className="text-sm font-bold text-indigo-400">
+                      {intl.formatMessage(messages.book)}
+                    </div>
+                  ) : imdbUrl ? (
                     <a
                       href={imdbUrl}
                       target="_blank"
@@ -331,7 +340,11 @@ const Feed = () => {
                   )}
                   <div className="text-base text-gray-100">
                     {intl.formatMessage(
-                      isEpisode ? messages.tvseries : messages.movie
+                      isBook
+                        ? messages.book
+                        : isEpisode
+                          ? messages.tvseries
+                          : messages.movie
                     )}
                     {event.year
                       ? ` (${event.year}${isEpisode ? '\u2013' : ''})`

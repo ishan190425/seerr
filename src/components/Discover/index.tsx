@@ -9,6 +9,7 @@ import MovieGenreSlider from '@app/components/Discover/MovieGenreSlider';
 import NetworkSlider from '@app/components/Discover/NetworkSlider';
 import PlexWatchlistSlider from '@app/components/Discover/PlexWatchlistSlider';
 import AiringTonightSlider from '@app/components/Discover/AiringTonightSlider';
+import BookSlider from '@app/components/Discover/BookSlider';
 import RecentlyAddedSlider from '@app/components/Discover/RecentlyAddedSlider';
 import StudioSlider from '@app/components/Discover/StudioSlider';
 import TvGenreSlider from '@app/components/Discover/TvGenreSlider';
@@ -124,6 +125,7 @@ const Discover = () => {
     <>
       <PageTitle title={intl.formatMessage(messages.discover)} />
       <AiringTonightSlider />
+      <BookSlider />
       {hasPermission(Permission.ADMIN) && (
         <>
           {isEditing && (
