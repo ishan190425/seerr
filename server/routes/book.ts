@@ -4,6 +4,8 @@ import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
 import { Router } from 'express';
+import path from 'path';
+import fs from 'fs';
 
 const bookRoutes = Router();
 
@@ -40,10 +42,12 @@ bookRoutes.get('/library', async (req, res, next) => {
           coverImage?.remoteUrl ?? book.remoteCover ?? coverImage?.url;
 
         return {
+          id: book.id,
           foreignBookId: book.foreignBookId,
           title: book.title,
           authorName: book.author?.authorName,
           coverUrl,
+          hasFile: book.bookFileCount > 0,
           addedDate: (book as unknown as { added?: string }).added ?? null,
         };
       })
@@ -180,5 +184,47 @@ bookRoutes.post(
     }
   }
 );
+
+bookRoutes.get('/:bookId/download', async (req, res, next) => {
+  const bookId = Number(req.params.bookId);
+  const readarr = getReadarr();
+
+  if (!readarr || isNaN(bookId)) {
+    return next({ status: 404, message: 'Book not found.' });
+  }
+
+  try {
+    const files = await readarr.api.getBookFiles(bookId);
+
+    if (!files.length) {
+      return next({ status: 404, message: 'No file available for this book.' });
+    }
+
+    const bookFile = files[0];
+    const filePath = bookFile.path;
+
+    if (!filePath.startsWith('/mnt/media/')) {
+      return next({ status: 403, message: 'File is outside the media path.' });
+    }
+
+    if (!fs.existsSync(filePath)) {
+      return next({ status: 404, message: 'Book file not found on disk.' });
+    }
+
+    const filename = path.basename(filePath);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${filename.replace(/"/g, '\\"')}"`
+    );
+    res.sendFile(filePath);
+  } catch (e) {
+    logger.error('Failed to download book', {
+      label: 'API',
+      errorMessage: e.message,
+      bookId,
+    });
+    return next({ status: 500, message: 'Unable to download book.' });
+  }
+});
 
 export default bookRoutes;

@@ -62,6 +62,14 @@ export interface ReadarrHistoryRecord {
   book?: ReadarrBook;
 }
 
+export interface ReadarrBookFile {
+  id: number;
+  bookId: number;
+  path: string;
+  size: number;
+  quality: { quality: { id: number; name: string } };
+}
+
 export interface MetadataProfile {
   id: number;
   name: string;
@@ -87,6 +95,20 @@ class ReadarrAPI extends ServarrBase<{ bookId: number }> {
       throw new Error(`[Readarr] Failed to retrieve books: ${e.message}`, {
         cause: e,
       });
+    }
+  };
+
+  public getBookFiles = async (bookId: number): Promise<ReadarrBookFile[]> => {
+    try {
+      const response = await this.axios.get<ReadarrBookFile[]>('/bookfile', {
+        params: { bookId },
+      });
+      return response.data;
+    } catch (e) {
+      throw new Error(
+        `[Readarr] Failed to retrieve book files: ${e.message}`,
+        { cause: e }
+      );
     }
   };
 

@@ -5,7 +5,10 @@ import PageTitle from '@app/components/Common/PageTitle';
 import useToasts from '@app/hooks/useToasts';
 import { Permission, useUser } from '@app/hooks/useUser';
 import defineMessages from '@app/utils/defineMessages';
-import { BookOpenIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowDownTrayIcon,
+  BookOpenIcon,
+} from '@heroicons/react/24/outline';
 import axios from 'axios';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
@@ -35,10 +38,12 @@ interface BookResult {
 }
 
 interface LibraryBook {
+  id: number;
   foreignBookId: string;
   title: string;
   authorName: string;
   coverUrl?: string;
+  hasFile: boolean;
   addedDate?: string;
 }
 
@@ -242,6 +247,18 @@ const DiscoverBooks = () => {
                     title={book.title}
                     authorName={book.authorName}
                     coverUrl={book.coverUrl}
+                    action={
+                      book.hasFile ? (
+                        <a
+                          href={`/api/v1/book/${book.id}/download`}
+                          download
+                          className="mt-2 flex w-full items-center justify-center gap-2 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+                        >
+                          <ArrowDownTrayIcon className="h-4 w-4" />
+                          Download
+                        </a>
+                      ) : undefined
+                    }
                   />
                 ))}
               </ul>
