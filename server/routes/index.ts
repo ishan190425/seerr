@@ -28,13 +28,13 @@ import { getAppVersion, getCommitTag } from '@server/utils/appVersion';
 import restartFlag from '@server/utils/restartFlag';
 import { isPerson } from '@server/utils/typeHelpers';
 import { Router } from 'express';
-import authRoutes from './auth';
 import activityRoutes, { airingRoutes } from './activity';
-import feedRoutes from './feed';
-import watchRoutes from './watch';
+import authRoutes from './auth';
 import blocklistRoutes from './blocklist';
+import bookRoutes from './book';
 import collectionRoutes from './collection';
 import discoverRoutes, { createTmdbWithRegionLanguage } from './discover';
+import feedRoutes from './feed';
 import issueRoutes from './issue';
 import issueCommentRoutes from './issueComment';
 import mediaRoutes from './media';
@@ -45,6 +45,7 @@ import searchRoutes from './search';
 import serviceRoutes from './service';
 import tvRoutes from './tv';
 import user from './user';
+import watchRoutes from './watch';
 
 const router = Router();
 
@@ -176,6 +177,7 @@ router.use(
   }),
   blocklistRoutes
 );
+router.use('/book', isAuthenticated(), bookRoutes);
 router.use('/movie', isAuthenticated(), movieRoutes);
 router.use('/tv', isAuthenticated(), tvRoutes);
 router.use('/media', isAuthenticated(), mediaRoutes);

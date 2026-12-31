@@ -1,0 +1,105 @@
+import ReadarrAPI from '@server/api/servarr/readarr';
+import { Permission } from '@server/lib/permissions';
+import { getSettings } from '@server/lib/settings';
+import logger from '@server/logger';
+import { isAuthenticated } from '@server/middleware/auth';
+import { Router } from 'express';
+
+const bookRoutes = Router();
+
+const getReadarr = () => {
+  const { readarr } = getSettings();
+  const server = readarr.find((r) => r.isDefault) ?? readarr[0];
+
+  return server
+    ? {
+        server,
+        api: new ReadarrAPI({
+          apiKey: server.apiKey,
+          url: ReadarrAPI.buildUrl(server, '/api/v1'),
+        }),
+      }
+    : undefined;
+};
+
+bookRoutes.get('/search', async (req, res, next) => {
+  const query = req.query.query;
+  const readarr = getReadarr();
+
+  if (typeof query !== 'string' || !query.trim()) {
+    return next({ status: 400, message: 'A search query is required.' });
+  }
+
+  if (!readarr) {
+    return next({ status: 404, message: 'No book server is configured.' });
+  }
+
+  try {
+    const books = await readarr.api.searchBook(query.trim());
+
+    return res.status(200).json(
+      books.map((book) => ({
+        foreignBookId: book.foreignBookId,
+        title: book.title,
+        authorName: book.author.authorName,
+        coverUrl: book.remoteCover,
+        inLibrary: !!book.id && book.monitored,
+      }))
+    );
+  } catch (e) {
+    logger.error('Failed to search books', {
+      label: 'API',
+      errorMessage: e.message,
+    });
+    return next({ status: 500, message: 'Unable to search books.' });
+  }
+});
+
+bookRoutes.post(
+  '/request',
+  isAuthenticated(Permission.REQUEST),
+  async (req, res, next) => {
+    const { foreignBookId, term } = req.body ?? {};
+    const readarr = getReadarr();
+
+    if (typeof foreignBookId !== 'string' || typeof term !== 'string') {
+      return next({
+        status: 400,
+        message: 'foreignBookId and term are required.',
+      });
+    }
+
+    if (!readarr) {
+      return next({ status: 404, message: 'No book server is configured.' });
+    }
+
+    try {
+      const { server, api } = readarr;
+      const book = await api.addBook({
+        foreignBookId,
+        searchTerm: term,
+        qualityProfileId: server.activeProfileId,
+        metadataProfileId: server.activeMetadataProfileId,
+        rootFolderPath: server.activeDirectory,
+        tags: server.tags,
+        searchNow: !server.preventSearch,
+      });
+
+      logger.info('Book requested', {
+        label: 'API',
+        title: book.title,
+        userId: req.user?.id,
+      });
+      return res.status(201).json({ foreignBookId });
+    } catch (e) {
+      logger.error('Failed to request book', {
+        label: 'API',
+        errorMessage: e.message,
+        foreignBookId,
+      });
+      return next({ status: 500, message: 'Unable to request book.' });
+    }
+  }
+);
+
+export default bookRoutes;
